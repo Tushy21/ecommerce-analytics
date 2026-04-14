@@ -262,3 +262,158 @@ print(f"   Total unique customers: {total_customers:,}")
 print(f"   Repeat purchase rate: {repeat_rate:.1f}%")
 print(f"   One-time buyers: {one_time:,} ({one_time/total_customers*100:.1f}%)")
 print(f"   → Low repeat rate suggests opportunity for retention campaigns and loyalty programs.")
+
+# %% [markdown]
+# ---
+# ## 3️⃣ Pricing & Price Bucket Analysis
+# **Business Question:** Which price ranges perform best?
+# What is the relationship between price and customer satisfaction?
+#
+# **Why it matters:** Pricing strategy is a core lever for Myntra's Demand
+# Management team — knowing which price buckets convert best directly
+# informs promotional and markdown decisions.
+
+# %%
+bucket_perf = (
+    df.groupby("price_bucket")
+    .agg(
+        order_count=("order_id", "nunique"),
+        total_revenue=("revenue", "sum"),
+        avg_review=("review_score", "mean"),
+        avg_delivery=("delivery_days", "mean"),
+    )
+    .reset_index()
+)
+
+fig, axes = plt.subplots(1, 2, figsize=(14, 6))
+colors_bucket = ["#26C6DA", "#42A5F5", "#7E57C2", "#EC407A", "#FF7043", "#8D6E63"]
+
+axes[0].bar(
+    bucket_perf["price_bucket"].astype(str),
+    bucket_perf["order_count"],
+    color=colors_bucket, edgecolor="white",
+)
+axes[0].set_title("Orders by Price Bucket", fontweight="bold", fontsize=14)
+axes[0].set_ylabel("Number of Orders")
+axes[0].set_xlabel("Price Range (R$)")
+axes[0].tick_params(axis="x", rotation=30)
+
+axes[1].bar(
+    bucket_perf["price_bucket"].astype(str),
+    bucket_perf["total_revenue"],
+    color=colors_bucket, edgecolor="white",
+)
+axes[1].set_title("Revenue by Price Bucket", fontweight="bold", fontsize=14)
+axes[1].set_ylabel("Revenue (R$)")
+axes[1].set_xlabel("Price Range (R$)")
+axes[1].tick_params(axis="x", rotation=30)
+
+plt.tight_layout()
+plt.savefig("reports/07_price_bucket_performance.png", dpi=150, bbox_inches="tight")
+plt.show()
+
+# %%
+fig, ax = plt.subplots(figsize=(12, 6))
+price_review = df.groupby("price_bucket").agg(
+    avg_price=("price", "mean"),
+    avg_review=("review_score", "mean"),
+    count=("order_id", "count"),
+).reset_index()
+
+ax.bar(
+    price_review["price_bucket"].astype(str),
+    price_review["avg_review"],
+    color=colors_bucket, edgecolor="white", linewidth=0.5,
+)
+ax.set_ylim(3, 5)
+ax.set_ylabel("Avg Review Score (1-5)")
+ax.set_xlabel("Price Range (R$)")
+ax.set_title("Customer Satisfaction by Price Range", fontweight="bold", fontsize=16)
+ax.tick_params(axis="x", rotation=30)
+for i, (score, count) in enumerate(zip(price_review["avg_review"], price_review["count"])):
+    ax.text(i, score + 0.03, f"{score:.2f}\n({count:,})", ha="center", fontsize=10)
+plt.tight_layout()
+plt.savefig("reports/08_price_vs_satisfaction.png", dpi=150, bbox_inches="tight")
+plt.show()
+
+print(f"\n📊 BUSINESS INSIGHT:")
+best_bucket = bucket_perf.loc[bucket_perf["order_count"].idxmax()]
+print(f"   Most popular price range: {best_bucket['price_bucket']} ({best_bucket['order_count']:,} orders)")
+print(f"   Higher-priced items do not necessarily receive better reviews")
+
+# %% [markdown]
+# ---
+# ## 4️⃣ Demand & Time Patterns
+# **Business Question:** When do customers shop the most?
+# What are peak hours and best days for promotions?
+#
+# **Why it matters:** Myntra's campaign and promotions teams schedule
+# flash sales, push notifications, and banner placements based on
+# exactly this kind of demand timing data.
+
+# %%
+hourly = (
+    df.groupby("order_hour")
+    .agg(orders=("order_id", "nunique"), revenue=("revenue", "sum"))
+    .reset_index()
+)
+
+fig, ax = plt.subplots(figsize=(14, 6))
+colors_hour = ["#FF5722" if h in hourly.nlargest(3, "orders")["order_hour"].values else "#42A5F5"
+               for h in hourly["order_hour"]]
+ax.bar(hourly["order_hour"], hourly["orders"], color=colors_hour, edgecolor="white")
+ax.set_xlabel("Hour of Day")
+ax.set_ylabel("Number of Orders")
+ax.set_title("Hourly Purchase Pattern — Peak Shopping Hours (Orange = Top 3)", fontweight="bold", fontsize=16)
+ax.set_xticks(range(24))
+ax.set_xticklabels([f"{h:02d}:00" for h in range(24)], rotation=45, ha="right")
+plt.tight_layout()
+plt.savefig("reports/09_hourly_demand.png", dpi=150, bbox_inches="tight")
+plt.show()
+
+peak_hours = hourly.nlargest(3, "orders")
+print(f"\n📊 BUSINESS INSIGHT:")
+print(f"   Peak shopping hours: {', '.join([f'{h}:00' for h in peak_hours['order_hour']])}")
+print(f"   → Schedule flash sales and push notifications during these windows.")
+
+# %%
+daily = (
+    df.groupby(["order_day_of_week", "order_day_name"])
+    .agg(orders=("order_id", "nunique"), revenue=("revenue", "sum"))
+    .reset_index()
+    .sort_values("order_day_of_week")
+)
+
+fig, ax = plt.subplots(figsize=(12, 6))
+colors_day = ["#FF9800" if d in [5, 6] else "#2196F3" for d in daily["order_day_of_week"]]
+ax.bar(daily["order_day_name"], daily["orders"], color=colors_day, edgecolor="white")
+ax.set_xlabel("Day of Week")
+ax.set_ylabel("Number of Orders")
+ax.set_title("Day-of-Week Purchase Pattern (Orange = Weekend)", fontweight="bold", fontsize=16)
+plt.tight_layout()
+plt.savefig("reports/10_day_of_week_demand.png", dpi=150, bbox_inches="tight")
+plt.show()
+
+# %%
+pivot = df.pivot_table(
+    values="order_id", index="order_day_name", columns="order_hour",
+    aggfunc="nunique",
+)
+day_order = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+pivot = pivot.reindex(day_order)
+
+fig, ax = plt.subplots(figsize=(16, 6))
+sns.heatmap(pivot, cmap="YlOrRd", annot=False, fmt=".0f", linewidths=0.5, ax=ax)
+ax.set_title("Orders Heatmap — Day × Hour", fontweight="bold", fontsize=16)
+ax.set_xlabel("Hour of Day")
+ax.set_ylabel("")
+plt.tight_layout()
+plt.savefig("reports/11_demand_heatmap.png", dpi=150, bbox_inches="tight")
+plt.show()
+
+busiest_day = daily.loc[daily["orders"].idxmax()]
+print(f"\n📊 BUSINESS INSIGHT:")
+print(f"   Busiest day: {busiest_day['order_day_name']} ({busiest_day['orders']:,} orders)")
+print(f"   → Weekday shopping dominates — optimize logistics for weekday dispatch.")
+
+# %% [markdown]
