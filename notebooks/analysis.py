@@ -147,3 +147,118 @@ print(f"   Peak month: {peak_month['order_month']} with R${peak_month['revenue']
 print(f"   Average MoM growth: {monthly['mom_growth'].mean():.1f}%")
 
 # %% [markdown]
+# ---
+# ## 2️⃣ Customer Behavior Analysis
+# **Business Question:** What is the AOV trend, and what percentage
+# of customers are repeat buyers?
+#
+# **Why it matters:** Myntra's Demand Management team tracks AOV and repeat
+# rate as core KPIs for measuring platform health and retention effectiveness.
+
+# %%
+aov_cat = (
+    df.groupby("category")
+    .agg(
+        aov=("price", "mean"),
+        total_orders=("order_id", "nunique"),
+    )
+    .query("total_orders >= 50")
+    .sort_values("aov", ascending=False)
+    .head(15)
+    .reset_index()
+)
+
+fig, ax = plt.subplots(figsize=(14, 7))
+colors = sns.color_palette("magma", 15)
+ax.barh(aov_cat["category"][::-1], aov_cat["aov"][::-1], color=colors, edgecolor="white")
+ax.set_xlabel("Average Order Value (R$)")
+ax.set_title("AOV by Top Categories (min 50 orders)", fontweight="bold", fontsize=16)
+for i, (aov, orders) in enumerate(zip(aov_cat["aov"][::-1], aov_cat["total_orders"][::-1])):
+    ax.text(aov + 2, i, f"R${aov:.0f} ({orders:,} orders)", va="center", fontsize=10)
+plt.tight_layout()
+plt.savefig("reports/04_aov_by_category.png", dpi=150, bbox_inches="tight")
+plt.show()
+
+overall_aov = df["price"].mean()
+print(f"\n📊 BUSINESS INSIGHT:")
+print(f"   Overall AOV: R${overall_aov:.2f}")
+print(f"   Highest AOV: {aov_cat.iloc[0]['category']} at R${aov_cat.iloc[0]['aov']:.0f}")
+print(f"   Lowest AOV (top 15): {aov_cat.iloc[-1]['category']} at R${aov_cat.iloc[-1]['aov']:.0f}")
+
+# %%
+aov_monthly = (
+    df.groupby("order_month")
+    .agg(aov=("price", "mean"), median_price=("price", "median"))
+    .reset_index()
+)
+
+fig, ax = plt.subplots(figsize=(14, 5))
+ax.plot(range(len(aov_monthly)), aov_monthly["aov"], marker="o", linewidth=2, color="#E91E63", label="Mean AOV")
+ax.plot(range(len(aov_monthly)), aov_monthly["median_price"], marker="s", linewidth=2, color="#9C27B0", label="Median Price")
+ax.set_xticks(range(len(aov_monthly)))
+ax.set_xticklabels(aov_monthly["order_month"], rotation=45, ha="right")
+ax.set_ylabel("Price (R$)")
+ax.set_title("AOV Trend Over Time", fontweight="bold", fontsize=16)
+ax.legend()
+plt.tight_layout()
+plt.savefig("reports/05_aov_trend.png", dpi=150, bbox_inches="tight")
+plt.show()
+
+# %%
+customer_orders = (
+    df.groupby("customer_unique_id")
+    .agg(
+        order_count=("order_id", "nunique"),
+        total_spend=("revenue", "sum"),
+        avg_review=("review_score", "mean"),
+    )
+    .reset_index()
+)
+
+total_customers = len(customer_orders)
+one_time = (customer_orders["order_count"] == 1).sum()
+repeat = (customer_orders["order_count"] >= 2).sum()
+loyal = (customer_orders["order_count"] >= 3).sum()
+repeat_rate = repeat / total_customers * 100
+
+segments = pd.DataFrame({
+    "Segment": ["One-time Buyers", "Repeat Buyers (2x)", "Loyal Buyers (3x+)"],
+    "Count": [
+        one_time,
+        (customer_orders["order_count"] == 2).sum(),
+        loyal,
+    ],
+})
+segments["Percentage"] = segments["Count"] / total_customers * 100
+
+fig, axes = plt.subplots(1, 2, figsize=(14, 6))
+colors_pie = ["#FF6B6B", "#4ECDC4", "#45B7D1"]
+axes[0].pie(
+    segments["Count"], labels=segments["Segment"],
+    autopct="%1.1f%%", colors=colors_pie,
+    startangle=90, textprops={"fontsize": 11},
+)
+axes[0].set_title("Customer Segmentation", fontweight="bold", fontsize=14)
+
+seg_spend = customer_orders.copy()
+seg_spend["segment"] = pd.cut(
+    seg_spend["order_count"],
+    bins=[0, 1, 2, 100],
+    labels=["One-time", "Repeat (2x)", "Loyal (3x+)"],
+)
+spend_by_seg = seg_spend.groupby("segment")["total_spend"].mean()
+axes[1].bar(spend_by_seg.index, spend_by_seg.values, color=colors_pie, edgecolor="white")
+axes[1].set_ylabel("Avg Total Spend (R$)")
+axes[1].set_title("Avg Spend by Customer Segment", fontweight="bold", fontsize=14)
+for i, v in enumerate(spend_by_seg.values):
+    axes[1].text(i, v + 5, f"R${v:.0f}", ha="center", fontweight="bold")
+
+plt.tight_layout()
+plt.savefig("reports/06_customer_segmentation.png", dpi=150, bbox_inches="tight")
+plt.show()
+
+print(f"\n📊 BUSINESS INSIGHT:")
+print(f"   Total unique customers: {total_customers:,}")
+print(f"   Repeat purchase rate: {repeat_rate:.1f}%")
+print(f"   One-time buyers: {one_time:,} ({one_time/total_customers*100:.1f}%)")
+print(f"   → Low repeat rate suggests opportunity for retention campaigns and loyalty programs.")
