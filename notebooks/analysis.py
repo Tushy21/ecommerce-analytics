@@ -417,3 +417,163 @@ print(f"   Busiest day: {busiest_day['order_day_name']} ({busiest_day['orders']:
 print(f"   → Weekday shopping dominates — optimize logistics for weekday dispatch.")
 
 # %% [markdown]
+# ---
+# ## 5️⃣ Regional Performance Analysis
+# **Business Question:** Which states and regions have the highest demand?
+# Where should logistics be optimised?
+#
+# **Why it matters:** Understanding geographic concentration helps
+# prioritise warehouse positioning, delivery SLAs, and regional
+# marketing campaigns.
+
+# %%
+state_perf = (
+    df.groupby(["customer_state", "customer_region"])
+    .agg(
+        revenue=("revenue", "sum"),
+        orders=("order_id", "nunique"),
+        customers=("customer_unique_id", "nunique"),
+        avg_review=("review_score", "mean"),
+        avg_delivery=("delivery_days", "mean"),
+    )
+    .sort_values("revenue", ascending=False)
+    .reset_index()
+)
+
+fig, ax = plt.subplots(figsize=(14, 7))
+top_states = state_perf.head(10)
+region_colors = {
+    "Southeast": "#2196F3", "South": "#4CAF50", "Northeast": "#FF9800",
+    "Central-West": "#9C27B0", "North": "#F44336",
+}
+bar_colors = [region_colors.get(r, "#999") for r in top_states["customer_region"]]
+ax.barh(top_states["customer_state"][::-1], top_states["revenue"][::-1], color=bar_colors[::-1], edgecolor="white")
+ax.set_xlabel("Total Revenue (R$)")
+ax.set_title("Top 10 States by Revenue (coloured by region)", fontweight="bold", fontsize=16)
+for i, (rev, cust) in enumerate(zip(top_states["revenue"][::-1], top_states["customers"][::-1])):
+    ax.text(rev + 5000, i, f"R${rev:,.0f} ({cust:,} customers)", va="center", fontsize=10)
+plt.tight_layout()
+plt.savefig("reports/12_regional_performance.png", dpi=150, bbox_inches="tight")
+plt.show()
+
+sp_share = state_perf[state_perf["customer_state"] == "SP"]["revenue"].sum() / state_perf["revenue"].sum() * 100
+print(f"\n📊 BUSINESS INSIGHT:")
+print(f"   São Paulo (SP) accounts for {sp_share:.1f}% of total revenue")
+print(f"   Southeast region dominates — major market concentration")
+
+# %% [markdown]
+# ---
+# ## 6️⃣ Delivery & Satisfaction Analysis
+# **Business Question:** How does delivery speed impact review scores?
+# Where are the biggest logistics bottlenecks?
+#
+# **Why it matters:** Customer satisfaction directly impacts repeat purchase
+# rate. Identifying delivery bottlenecks is a key input for supply chain
+# and category teams at any e-commerce platform.
+
+# %%
+delivery_review = df.dropna(subset=["delivery_days"]).copy()
+delivery_review["delivery_bucket"] = pd.cut(
+    delivery_review["delivery_days"],
+    bins=[0, 7, 14, 21, 30, 100],
+    labels=["1-7 days", "8-14 days", "15-21 days", "22-30 days", "30+ days"],
+)
+
+bucket_stats = (
+    delivery_review.groupby("delivery_bucket")
+    .agg(
+        avg_review=("review_score", "mean"),
+        order_count=("order_id", "nunique"),
+    )
+    .reset_index()
+)
+
+fig, ax1 = plt.subplots(figsize=(12, 6))
+colors_delivery = ["#4CAF50", "#8BC34A", "#FFC107", "#FF9800", "#F44336"]
+bars = ax1.bar(
+    bucket_stats["delivery_bucket"].astype(str),
+    bucket_stats["avg_review"],
+    color=colors_delivery, edgecolor="white",
+)
+ax1.set_ylim(1, 5)
+ax1.set_ylabel("Avg Review Score")
+ax1.set_xlabel("Delivery Time Window")
+ax1.set_title("Delivery Speed vs Customer Satisfaction", fontweight="bold", fontsize=16)
+
+ax2 = ax1.twinx()
+ax2.plot(
+    bucket_stats["delivery_bucket"].astype(str),
+    bucket_stats["order_count"],
+    color="#333", linewidth=2, marker="o", label="Order Count",
+)
+ax2.set_ylabel("Number of Orders")
+ax2.legend(loc="upper right")
+
+for i, (score, count) in enumerate(zip(bucket_stats["avg_review"], bucket_stats["order_count"])):
+    ax1.text(i, score + 0.05, f"⭐ {score:.2f}", ha="center", fontweight="bold")
+plt.tight_layout()
+plt.savefig("reports/13_delivery_vs_satisfaction.png", dpi=150, bbox_inches="tight")
+plt.show()
+
+# %%
+delivery_review["delivered_early"] = delivery_review["delivery_vs_estimate"] > 0
+early_review = delivery_review[delivery_review["delivered_early"]]["review_score"].mean()
+late_review = delivery_review[~delivery_review["delivered_early"]]["review_score"].mean()
+on_time_pct = delivery_review["delivered_early"].mean() * 100
+avg_delivery = df["delivery_days"].mean()
+median_delivery = df["delivery_days"].median()
+
+print(f"\n📊 BUSINESS INSIGHT:")
+print(f"   On-time/early delivery rate: {on_time_pct:.1f}%")
+print(f"   Avg review (delivered early): ⭐ {early_review:.2f}")
+print(f"   Avg review (delivered late):  ⭐ {late_review:.2f}")
+print(f"   → Delivery delay drops satisfaction by {early_review - late_review:.2f} stars on average")
+print(f"   → This is the single biggest lever for improving customer experience")
+print(f"\n   Average delivery time: {avg_delivery:.1f} days")
+print(f"   Median delivery time:  {median_delivery:.1f} days")
+
+# %% [markdown]
+# ---
+# ## 📋 Summary of Key Findings
+#
+# | Metric | Value |
+# |--------|-------|
+# | Total Revenue | R$ 15,419,773.75 |
+# | Unique Customers | 93,358 |
+# | Overall AOV | R$ 119.98 |
+# | Repeat Purchase Rate | 3.0% |
+# | Peak Shopping Hour | 16:00 |
+# | Top Revenue Category | Health & Beauty |
+# | Categories driving 80% revenue | 18 / 72 |
+# | On-time Delivery Rate | 90.6% |
+# | Satisfaction drop from late delivery | 1.38 stars |
+
+# %%
+summary = {
+    "total_revenue": df["revenue"].sum(),
+    "total_orders": df["order_id"].nunique(),
+    "unique_customers": df["customer_unique_id"].nunique(),
+    "overall_aov": df["price"].mean(),
+    "repeat_rate": repeat_rate,
+    "avg_delivery_days": avg_delivery,
+    "on_time_pct": on_time_pct,
+    "top_category": cat_revenue.iloc[0]["category"],
+    "categories_for_80pct": cats_for_80,
+    "total_categories": total_cats,
+}
+
+print("\n" + "="*50)
+print("✅ ANALYSIS COMPLETE — KEY METRICS SUMMARY")
+print("="*50)
+print(f"  Total Revenue:         R${summary['total_revenue']:>12,.2f}")
+print(f"  Total Orders:          {summary['total_orders']:>12,}")
+print(f"  Unique Customers:      {summary['unique_customers']:>12,}")
+print(f"  Overall AOV:           R${summary['overall_aov']:>12,.2f}")
+print(f"  Repeat Purchase Rate:  {summary['repeat_rate']:>11.1f}%")
+print(f"  Avg Delivery Days:     {summary['avg_delivery_days']:>12.1f}")
+print(f"  On-time Delivery:      {summary['on_time_pct']:>11.1f}%")
+print(f"  Top Category:          {summary['top_category']}")
+print(f"  Categories → 80% Rev:  {summary['categories_for_80pct']:>5} of {summary['total_categories']}")
+print("="*50)
+print("\n→ Run dashboard: streamlit run dashboard/app.py")
+
