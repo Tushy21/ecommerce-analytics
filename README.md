@@ -67,24 +67,25 @@ The interactive Streamlit dashboard provides 4 analytical views:
 
 ## 🏗️ Project Structure
 
-```
+```yaml
 ecommerce-analytics/
-├── data/                          # Dataset (not tracked in git)
-│   └── olist_cleaned.parquet      # Cleaned dataset (generated)
+├── data/                          # Directory for datasets (like olist_cleaned.parquet, CSVs)
 ├── notebooks/
-│   └── analysis.py                # Full analysis with all 6 modules
+│   └── analysis.py                # Python script for full execution of 6 analytical modules
 ├── dashboard/
-│   └── app.py                     # Streamlit BI dashboard (4 pages)
+│   └── app.py                     # Streamlit application containing the 4-page BI dashboard
 ├── sql/
-│   ├── queries.sql                # 8 business SQL queries
-│   └── run_queries.py             # SQLite query runner
+│   ├── queries.sql                # 8 business logic SQL queries
+│   └── run_queries.py             # Python script that builds SQLite DB and runs the queries
 ├── reports/
-│   ├── generate_report.py         # Auto-generate PDF report
-│   └── business_insights_report.pdf
-├── data_cleaning.py               # ETL pipeline (merge, clean, feature eng.)
-├── requirements.txt               # Python dependencies
-├── .gitignore
-└── README.md
+│   ├── generate_report.py         # Python script to autogenerate the final business PDF
+│   └── (17 .png files)            # Stored charts and Streamlit dashboard screenshots
+├── data_cleaning.py               # Main ETL pipeline to merge, filter, and clean data
+├── run_git_commits.py             # Script to automate/simulate git history
+├── requirements.txt               # Dependencies required to run the project
+├── README.md                      # Detailed project documentation with embedded data/images
+├── insights_report.pdf            # The final generated business insights PDF
+└── insights_report_preview.png    # Preview image of the generated PDF report
 ```
 
 ---
